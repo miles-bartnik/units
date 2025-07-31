@@ -165,8 +165,6 @@ FROM combined_units
 
 _harvestman.close()
 
-display(_combined_units[_combined_units["unit_symbol"]=="$"])
-
 class Unit:
     def __init__(
         self,
@@ -176,7 +174,6 @@ class Unit:
         ),
     ):
 
-        print(unit)
         self.sub_units = pd.DataFrame()
         self.date_vector = date_vector
 
@@ -189,7 +186,10 @@ class Unit:
                 .rename(columns={"index": "order"})
             )
 
-            display(sub_units)
+            if unit == "$^1":
+                print(unit),
+                display(self.sub_units)
+                display([match.groupdict() for match in re.finditer(_unit_regex, unit)])
 
             if "ft" in sub_units.symbol.unique():
                 warnings.warn(
