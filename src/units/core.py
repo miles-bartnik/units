@@ -166,6 +166,8 @@ FROM combined_units
 _harvestman.close()
 
 
+display(_combined_units)
+
 class Unit:
     def __init__(
         self,
