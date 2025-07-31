@@ -5,25 +5,25 @@ import math
 import duckdb
 import warnings
 from datetime import datetime
-import supported
+from . import supported
 
 _supported_units = pd.DataFrame.from_records(
-    supported.angular.units +
-    supported.currency.units +
-    supported.distance.units+
-    supported.electrical_current.units+
-    supported.electrical_charge.units+
-    supported.energy.units+
-    supported.force.units+
-    supported.frequency.units+
-    supported.luminosity.units+
-    supported.mass.units+
-    supported.quantity.units+
-    supported.si.units +
-    supported.speed.units +
-    supported.temperature.units +
-    supported.time.units +
-    supported.volume.units
+    supported.angular.units
+    + supported.currency.units
+    + supported.distance.units
+    + supported.electrical_current.units
+    + supported.electrical_charge.units
+    + supported.energy.units
+    + supported.force.units
+    + supported.frequency.units
+    + supported.luminosity.units
+    + supported.mass.units
+    + supported.quantity.units
+    + supported.si.units
+    + supported.speed.units
+    + supported.temperature.units
+    + supported.time.units
+    + supported.volume.units
 )
 
 _unit_regex = r"(?P<symbol>[°A-Za-z]+?)\^(?P<exponent>-?[\.\d]+?)"
@@ -168,7 +168,13 @@ _harvestman.close()
 
 
 class Unit:
-    def __init__(self, unit: str = "", date_vector: pd.Series = pd.Series(data={"date":datetime.now().strftime("%d-%m-%Y")}), ):
+    def __init__(
+        self,
+        unit: str = "",
+        date_vector: pd.Series = pd.Series(
+            data={"date": datetime.now().strftime("%d-%m-%Y")}
+        ),
+    ):
         self.sub_units = pd.DataFrame()
         self.date_vector = date_vector
 
