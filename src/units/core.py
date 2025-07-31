@@ -19,7 +19,6 @@ _supported_units = pd.DataFrame.from_records(
     + supported.luminosity.units
     + supported.mass.units
     + supported.quantity.units
-    + supported.si.units
     + supported.speed.units
     + supported.temperature.units
     + supported.time.units
@@ -312,8 +311,6 @@ class Unit:
     def _outbound_edge_data(self):
         return {}
 
-
-display(_combined_units)
 
 _combined_units["unit_si_equivalent_as_unit"] = _combined_units.apply(
     lambda row: Unit(row["unit_si_equivalent"]), axis=1
