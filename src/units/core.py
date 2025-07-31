@@ -166,7 +166,7 @@ FROM combined_units
 _harvestman.close()
 
 
-display(_combined_units)
+display(_combined_units[~_combined_units["unit_si_equivalent"]])
 
 class Unit:
     def __init__(
