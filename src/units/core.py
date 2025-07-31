@@ -313,6 +313,8 @@ class Unit:
         return {}
 
 
+display(_combined_units)
+
 _combined_units["unit_si_equivalent_as_unit"] = _combined_units.apply(
     lambda row: Unit(row["unit_si_equivalent"]), axis=1
 )
