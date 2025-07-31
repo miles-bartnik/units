@@ -6,6 +6,7 @@ import duckdb
 import warnings
 from datetime import datetime
 from . import supported
+import unicodedata
 
 _supported_units = pd.DataFrame.from_records(
     supported.angular.units
@@ -25,7 +26,60 @@ _supported_units = pd.DataFrame.from_records(
     + supported.volume.units
 )
 
-_unit_regex = r"(?P<symbol>[°A-Za-z\p{Sc}]+?)\^(?P<exponent>-?[\.\d]+?)"
+currencies = ['\$',
+ '\¢',
+ '\£',
+ '\¤',
+ '\¥',
+ '\֏',
+ '\৲',
+ '\৳',
+ '\৻',
+ '\૱',
+ '\௹',
+ '\฿',
+ '\៛',
+ '\₠',
+ '\₡',
+ '\₢',
+ '\₣',
+ '\₤',
+ '\₥',
+ '\₦',
+ '\₧',
+ '\₨',
+ '\₩',
+ '\₪',
+ '\₫',
+ '\€',
+ '\₭',
+ '\₮',
+ '\₯',
+ '\₰',
+ '\₱',
+ '\₲',
+ '\₳',
+ '\₴',
+ '\₵',
+ '\₶',
+ '\₷',
+ '\₸',
+ '\₹',
+ '\₺',
+ '\₻',
+ '\₼',
+ '\₽',
+ '\₾',
+ '\₿',
+ '\﹩',
+ '\＄',
+ '\￠',
+ '\￡',
+ '\￥',
+ '\￦']
+
+
+_unit_regex = rf"(?P<symbol>[°A-Za-z{''.join(currencies)}]+?)\^(?P<exponent>-?[\.\d]+?)"
 
 _SI_prefixes = pd.DataFrame.from_records(
     [
