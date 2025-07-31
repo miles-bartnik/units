@@ -5,6 +5,26 @@ import math
 import duckdb
 import warnings
 from datetime import datetime
+import supported
+
+_supported_units = pd.DataFrame.from_records(
+    supported.angular.units +
+    supported.currency.units +
+    supported.distance.units+
+    supported.electrical_current.units+
+    supported.electrical_charge.units+
+    supported.energy.units+
+    supported.force.units+
+    supported.frequency.units+
+    supported.luminosity.units+
+    supported.mass.units+
+    supported.quantity.units+
+    supported.si.units +
+    supported.speed.units +
+    supported.temperature.units +
+    supported.time.units +
+    supported.volume.units
+)
 
 _unit_regex = r"(?P<symbol>[°A-Za-z]+?)\^(?P<exponent>-?[\.\d]+?)"
 
