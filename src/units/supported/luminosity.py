@@ -1,8 +1,9 @@
 units = [
     {
         "name": "candela",
-        "SI_equivalent": "cd^1",
+        "root_unit": "cd^1",
         "conversion_factor": 1,
         "symbol": "cd",
+        "alternative_symbols": [],
     },
 ]

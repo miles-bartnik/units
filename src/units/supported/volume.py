@@ -1,8 +1,9 @@
 units = [
     {
         "name": "litre",
-        "SI_equivalent": "m^3",
+        "root_unit": "m^3",
         "conversion_factor": 1,
         "symbol": "L",
+        "alternative_symbols": [],
     },
 ]

@@ -1,26 +1,30 @@
 units = [
     {
         "name": "newton",
-        "SI_equivalent": "kg^1m^1s^-2",
+        "root_unit": "kg^1m^1s^-2",
         "conversion_factor": 1,
         "symbol": "N",
+        "alternative_symbols": [],
     },
     {
         "name": "pound-force",
-        "SI_equivalent": "kg^1m^1s^-2",
+        "root_unit": "kg^1m^1s^-2",
         "conversion_factor": 4.448222,
         "symbol": "lbf",
+        "alternative_symbols": [],
     },
     {
         "name": "pascal",
-        "SI_equivalent": "kg^1m^-1s^-2",
+        "root_unit": "kg^1m^-1s^-2",
         "conversion_factor": 1,
         "symbol": "Pa",
+        "alternative_symbols": [],
     },
     {
         "name": "pound-force per square inch",
-        "SI_equivalent": "kg^1m^-1s^-2",
+        "root_unit": "kg^1m^-1s^-2",
         "conversion_factor": 6894.757,
         "symbol": "psi",
+        "alternative_symbols": [],
     },
 ]

@@ -6,6 +6,7 @@ import duckdb
 import warnings
 from datetime import datetime
 from . import supported
+import unicodedata
 
 _supported_units = pd.DataFrame.from_records(
     supported.angular.units
@@ -25,7 +26,61 @@ _supported_units = pd.DataFrame.from_records(
     + supported.volume.units
 )
 
-_unit_regex = r"(?P<symbol>[°A-Za-z\p{Sc}]+?)\^(?P<exponent>-?[\.\d]+?)"
+currencies = [
+    "\$",
+    "\¢",
+    "\£",
+    "\¤",
+    "\¥",
+    "\֏",
+    "\৲",
+    "\৳",
+    "\৻",
+    "\૱",
+    "\௹",
+    "\฿",
+    "\៛",
+    "\₠",
+    "\₡",
+    "\₢",
+    "\₣",
+    "\₤",
+    "\₥",
+    "\₦",
+    "\₧",
+    "\₨",
+    "\₩",
+    "\₪",
+    "\₫",
+    "\€",
+    "\₭",
+    "\₮",
+    "\₯",
+    "\₰",
+    "\₱",
+    "\₲",
+    "\₳",
+    "\₴",
+    "\₵",
+    "\₶",
+    "\₷",
+    "\₸",
+    "\₺",
+    "\₻",
+    "\₼",
+    "\₽",
+    "\₾",
+    "\₿",
+    "\﹩",
+    "\＄",
+    "\￠",
+    "\￡",
+    "\￥",
+    "\￦",
+]
+
+
+_unit_regex = rf"(?P<symbol>[°A-Za-z{''.join(currencies)}]+?)\^(?P<exponent>-?[\.\d]+?)"
 
 _SI_prefixes = pd.DataFrame.from_records(
     [
@@ -113,7 +168,7 @@ WITH supported_units AS (
     combined_si_units AS (
         SELECT si_units.name,
                si_units.symbol,
-               si_units.si_equivalent,
+               si_units.root_unit,
                si_units.conversion_factor,
                si_prefixes.prefix_name,
                si_prefixes.prefix_exponent,
@@ -123,7 +178,7 @@ WITH supported_units AS (
     combined_non_si_units AS ( 
         SELECT non_si_units.name,
                non_si_units.symbol,
-               non_si_units.si_equivalent,
+               non_si_units.root_unit,
                non_si_units.conversion_factor,
                si_prefixes.prefix_name,
                si_prefixes.prefix_exponent,
@@ -135,7 +190,7 @@ WITH supported_units AS (
     combined_units AS (
         SELECT name,
                symbol,
-               si_equivalent,
+               root_unit,
                conversion_factor,
                prefix_name,
                prefix_exponent, 
@@ -145,7 +200,7 @@ WITH supported_units AS (
         UNION 
         SELECT name,
                symbol,
-               si_equivalent,
+               root_unit,
                conversion_factor,
                prefix_name,
                prefix_exponent, 
@@ -155,7 +210,7 @@ WITH supported_units AS (
         )
 SELECT CONCAT(prefix_name, name) AS unit_name,
        CONCAT(prefix_symbol, symbol) AS unit_symbol,
-       si_equivalent AS unit_si_equivalent,
+       root_unit AS unit_root_unit,
        conversion_factor AS unit_conversion_factor,
        prefix_exponent AS unit_prefix_exponent, 
        is_si AS unit_is_si
@@ -165,6 +220,7 @@ FROM combined_units
 
 _harvestman.close()
 
+
 class Unit:
     def __init__(
         self,
@@ -173,7 +229,7 @@ class Unit:
             data={"date": datetime.now().strftime("%d-%m-%Y")}
         ),
     ):
-
+        print(unit)
         self.sub_units = pd.DataFrame()
         self.date_vector = date_vector
 
@@ -185,6 +241,8 @@ class Unit:
                 .reset_index()
                 .rename(columns={"index": "order"})
             )
+
+            display(sub_units)
 
             if "ft" in sub_units.symbol.unique():
                 warnings.warn(
@@ -201,7 +259,7 @@ class Unit:
                    CAST(sub_units.exponent AS FLOAT) AS sub_unit_exponent,
                    _combined_units.unit_name AS base_unit_name,
                    _combined_units.unit_symbol AS base_unit_symbol,
-                   _combined_units.unit_si_equivalent AS base_unit_si_equivalent,
+                   _combined_units.unit_root_unit AS base_unit_root_unit,
                    _combined_units.unit_conversion_factor AS conversion_factor,
                    _combined_units.unit_prefix_exponent AS prefix_exponent
             FROM sub_units
@@ -214,7 +272,7 @@ class Unit:
                    SUM(sub_unit_exponent) AS sub_unit_exponent,
                    FIRST(base_unit_name) AS base_unit_name,
                    FIRST(base_unit_symbol) AS base_unit_symbol,
-                   FIRST(base_unit_si_equivalent) AS base_unit_si_equivalent,
+                   FIRST(base_unit_root_unit) AS base_unit_root_unit,
                    PRODUCT(conversion_factor) AS conversion_factor,
                    SUM(prefix_exponent) AS prefix_exponent
             FROM base GROUP BY sub_unit_symbol
@@ -225,7 +283,7 @@ class Unit:
                    sub_unit_exponent,
                    base_unit_name,
                    base_unit_symbol,
-                   base_unit_si_equivalent,
+                   base_unit_root_unit,
                    conversion_factor,
                    prefix_exponent
             FROM ordered
@@ -253,7 +311,7 @@ class Unit:
                 ]
             )
 
-            self.si_equivalent_name = "".join(
+            self.root_unit_name = "".join(
                 [
                     (
                         rf"{row['sub_unit_symbol']}^{int(row['sub_unit_exponent'])}"
@@ -312,8 +370,8 @@ class Unit:
         return {}
 
 
-_combined_units["unit_si_equivalent_as_unit"] = _combined_units.apply(
-    lambda row: Unit(row["unit_si_equivalent"]), axis=1
+_combined_units["unit_root_unit_as_unit"] = _combined_units.apply(
+    lambda row: Unit(row["unit_root_unit"]), axis=1
 )
 
 
@@ -334,9 +392,9 @@ def value_to_si(value, unit):
         sub_units = _harvestman.execute(
             rf"""
         SELECT * FROM 
-        (SELECT base_unit_si_equivalent, SUM(sub_unit_exponent) AS sub_unit_exponent, POWER(PRODUCT(conversion_factor*POWER(10, prefix_exponent)), SUM(sub_unit_exponent)) AS conversion_factor FROM sub_units GROUP BY base_unit_si_equivalent)
+        (SELECT base_unit_root_unit, SUM(sub_unit_exponent) AS sub_unit_exponent, POWER(PRODUCT(conversion_factor*POWER(10, prefix_exponent)), SUM(sub_unit_exponent)) AS conversion_factor FROM sub_units GROUP BY base_unit_root_unit)
         WHERE sub_unit_exponent!=0
-        ORDER BY sub_unit_exponent DESC, base_unit_si_equivalent ASC
+        ORDER BY sub_unit_exponent DESC, base_unit_root_unit ASC
         """
         ).df()
 
@@ -344,7 +402,7 @@ def value_to_si(value, unit):
 
         conversion_factor = sub_units["conversion_factor"].product()
 
-        si_equivalent = "".join(
+        root_unit = "".join(
             [
                 rf"{row['symbol']}^{row['exponent']}"
                 for index, row in pd.DataFrame.from_records(
@@ -359,7 +417,7 @@ def value_to_si(value, unit):
                             match.groupdict()
                             for match in re.finditer(
                                 _unit_regex,
-                                row["base_unit_si_equivalent"],
+                                row["base_unit_root_unit"],
                             )
                         ]
                     ]
@@ -372,7 +430,7 @@ def value_to_si(value, unit):
             ]
         )
 
-        return value * conversion_factor, Unit(si_equivalent)
+        return value * conversion_factor, Unit(root_unit)
 
 
 def convert_unit_value(value, source_unit, target_unit):
@@ -382,14 +440,12 @@ def convert_unit_value(value, source_unit, target_unit):
         return value, target_unit
 
     if (
-        not si_unit.sub_units[["sub_unit_exponent", "base_unit_si_equivalent"]]
-        .sort_values(["sub_unit_exponent", "base_unit_si_equivalent"], ascending=False)
+        not si_unit.sub_units[["sub_unit_exponent", "base_unit_root_unit"]]
+        .sort_values(["sub_unit_exponent", "base_unit_root_unit"], ascending=False)
         .equals(
             value_to_si(0, target_unit)[1]
-            .sub_units[["sub_unit_exponent", "base_unit_si_equivalent"]]
-            .sort_values(
-                ["sub_unit_exponent", "base_unit_si_equivalent"], ascending=False
-            )
+            .sub_units[["sub_unit_exponent", "base_unit_root_unit"]]
+            .sort_values(["sub_unit_exponent", "base_unit_root_unit"], ascending=False)
         )
     ):
         raise ValueError(
@@ -417,9 +473,9 @@ def convert_unit_value(value, source_unit, target_unit):
         sub_units = _harvestman.execute(
             rf"""
             SELECT * FROM 
-            (SELECT base_unit_si_equivalent, SUM(sub_unit_exponent) AS sub_unit_exponent, POWER(PRODUCT((1/conversion_factor)*POWER(10, -prefix_exponent)), -SUM(sub_unit_exponent)) AS conversion_factor FROM sub_units GROUP BY base_unit_si_equivalent)
+            (SELECT base_unit_root_unit, SUM(sub_unit_exponent) AS sub_unit_exponent, POWER(PRODUCT((1/conversion_factor)*POWER(10, -prefix_exponent)), -SUM(sub_unit_exponent)) AS conversion_factor FROM sub_units GROUP BY base_unit_root_unit)
             WHERE sub_unit_exponent!=0
-            ORDER BY sub_unit_exponent DESC, base_unit_si_equivalent ASC
+            ORDER BY sub_unit_exponent DESC, base_unit_root_unit ASC
             """
         ).df()
 
@@ -427,7 +483,7 @@ def convert_unit_value(value, source_unit, target_unit):
 
         conversion_factor = 1 / sub_units["conversion_factor"].product()
 
-        # si_equivalent = "".join(
+        # root_unit = "".join(
         #     [
         #         rf"{row['symbol']}^{row['exponent']}"
         #         for index, row in pd.DataFrame.from_records(
@@ -442,7 +498,7 @@ def convert_unit_value(value, source_unit, target_unit):
         #                     match.groupdict()
         #                     for match in re.finditer(
         #                         _unit_regex,
-        #                         row["base_unit_si_equivalent"],
+        #                         row["base_unit_root_unit"],
         #                     )
         #                 ]
         #             ]
