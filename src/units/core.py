@@ -25,7 +25,7 @@ _supported_units = pd.DataFrame.from_records(
     + supported.volume.units
 )
 
-_unit_regex = r"(?P<symbol>[°A-Za-z]+?)\^(?P<exponent>-?[\.\d]+?)"
+_unit_regex = r"(?P<symbol>[°A-Za-z\p{Sc}]+?)\^(?P<exponent>-?[\.\d]+?)"
 
 _SI_prefixes = pd.DataFrame.from_records(
     [
@@ -185,11 +185,6 @@ class Unit:
                 .reset_index()
                 .rename(columns={"index": "order"})
             )
-
-            if unit == "$^1":
-                print(unit),
-                display(self.sub_units)
-                display([match.groupdict() for match in re.finditer(_unit_regex, unit)])
 
             if "ft" in sub_units.symbol.unique():
                 warnings.warn(
