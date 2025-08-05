@@ -1,26 +1,30 @@
 units = [
     {
         "name": "metre",
-        "SI_equivalent": "m^1",
+        "root_unit": "m^1",
         "conversion_factor": 1,
         "symbol": "m",
+        "alternative_symbols":[],
     },
     {
         "name": "inch",
-        "SI_equivalent": "m^1",
+        "root_unit": "m^1",
         "conversion_factor": 0.0254,
         "symbol": "in",
+        "alternative_symbols":[],
     },
     {
         "name": "foot",
-        "SI_equivalent": "m^1",
+        "root_unit": "m^1",
         "conversion_factor": 0.3048,
         "symbol": "foot",
+        "alternative_symbols":[],
     },
     {
         "name": "mile",
-        "SI_equivalent": "m^1",
+        "root_unit": "m^1",
         "conversion_factor": 1609.344,
         "symbol": "mi",
+        "alternative_symbols":[],
     },
 ]

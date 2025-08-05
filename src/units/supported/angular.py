@@ -3,14 +3,16 @@ import math
 units = [
     {
         "name": "radian",
-        "SI_equivalent": "rad^1",
+        "root_unit": "rad^1",
         "conversion_factor": 1,
         "symbol": "rad",
+        "alternative_symbols":[]
     },
     {
         "name": "degree",
-        "SI_equivalent": "rad^1",
+        "root_unit": "rad^1",
         "conversion_factor": 180 / math.pi,
         "symbol": "deg",
+        "alternative_symbols":[]
     },
 ]

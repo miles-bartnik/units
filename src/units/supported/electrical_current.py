@@ -1,8 +1,9 @@
 units = [
     {
         "name": "ampere",
-        "SI_equivalent": "A^1",
+        "root_unit": "A^1",
         "conversion_factor": 1,
         "symbol": "A",
+        "alternative_symbols":[],
     },
 ]

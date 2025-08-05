@@ -1,20 +1,23 @@
 units = [
     {
         "name": "kelvin",
-        "SI_equivalent": "K^1",
+        "root_unit": "K^1",
         "conversion_factor": 1,
         "symbol": "K",
+        "alternative_symbols":[],
     },
     {
         "name": "fahrenheit",
-        "SI_equivalent": "K^1",
+        "root_unit": "K^1",
         "conversion_factor": round(5 / 9, 10),
         "symbol": "°F",
+        "alternative_symbols":[],
     },
     {
         "name": "celcius",
-        "SI_equivalent": "K^1",
+        "root_unit": "K^1",
         "conversion_factor": 1,
         "symbol": "°C",
+        "alternative_symbols":[],
     },
 ]
