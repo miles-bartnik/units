@@ -229,7 +229,6 @@ class Unit:
             data={"date": datetime.now().strftime("%d-%m-%Y")}
         ),
     ):
-        print(unit)
         self.sub_units = pd.DataFrame()
         self.date_vector = date_vector
 
@@ -241,8 +240,6 @@ class Unit:
                 .reset_index()
                 .rename(columns={"index": "order"})
             )
-
-            display(sub_units)
 
             if "ft" in sub_units.symbol.unique():
                 warnings.warn(
