@@ -233,6 +233,7 @@ class Unit:
         self.date_vector = date_vector
 
         if unit:
+            print(unit)
             sub_units = (
                 pd.DataFrame.from_records(
                     [match.groupdict() for match in re.finditer(_unit_regex, unit)]
