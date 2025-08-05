@@ -36,7 +36,7 @@ units = [
     },
     {
         "name": "Afghani Afghani",
-        "root_unit": "1^؋",
+        "root_unit": "؋^1",
         "conversion_factor": 1,
         "symbol": "؋",
         "alternative_symbols": [],
