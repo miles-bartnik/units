@@ -4,6 +4,6 @@ units = [
         "root_unit": "A^1",
         "conversion_factor": 1,
         "symbol": "A",
-        "alternative_symbols":[],
+        "alternative_symbols": [],
     },
 ]

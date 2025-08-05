@@ -4,6 +4,6 @@ units = [
         "root_unit": "m^1s^-1",
         "conversion_factor": 0.514444,
         "symbol": "kn",
-        "alternative_symbols":[],
+        "alternative_symbols": [],
     },
 ]

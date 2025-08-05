@@ -26,57 +26,59 @@ _supported_units = pd.DataFrame.from_records(
     + supported.volume.units
 )
 
-currencies = ['\$',
- '\¢',
- '\£',
- '\¤',
- '\¥',
- '\֏',
- '\৲',
- '\৳',
- '\৻',
- '\૱',
- '\௹',
- '\฿',
- '\៛',
- '\₠',
- '\₡',
- '\₢',
- '\₣',
- '\₤',
- '\₥',
- '\₦',
- '\₧',
- '\₨',
- '\₩',
- '\₪',
- '\₫',
- '\€',
- '\₭',
- '\₮',
- '\₯',
- '\₰',
- '\₱',
- '\₲',
- '\₳',
- '\₴',
- '\₵',
- '\₶',
- '\₷',
- '\₸',
- '\₹',
- '\₺',
- '\₻',
- '\₼',
- '\₽',
- '\₾',
- '\₿',
- '\﹩',
- '\＄',
- '\￠',
- '\￡',
- '\￥',
- '\￦']
+currencies = [
+    "\$",
+    "\¢",
+    "\£",
+    "\¤",
+    "\¥",
+    "\֏",
+    "\৲",
+    "\৳",
+    "\৻",
+    "\૱",
+    "\௹",
+    "\฿",
+    "\៛",
+    "\₠",
+    "\₡",
+    "\₢",
+    "\₣",
+    "\₤",
+    "\₥",
+    "\₦",
+    "\₧",
+    "\₨",
+    "\₩",
+    "\₪",
+    "\₫",
+    "\€",
+    "\₭",
+    "\₮",
+    "\₯",
+    "\₰",
+    "\₱",
+    "\₲",
+    "\₳",
+    "\₴",
+    "\₵",
+    "\₶",
+    "\₷",
+    "\₸",
+    "\₹",
+    "\₺",
+    "\₻",
+    "\₼",
+    "\₽",
+    "\₾",
+    "\₿",
+    "\﹩",
+    "\＄",
+    "\￠",
+    "\￡",
+    "\￥",
+    "\￦",
+]
 
 
 _unit_regex = rf"(?P<symbol>[°A-Za-z{''.join(currencies)}]+?)\^(?P<exponent>-?[\.\d]+?)"
@@ -219,6 +221,7 @@ FROM combined_units
 
 _harvestman.close()
 
+
 class Unit:
     def __init__(
         self,
@@ -227,9 +230,10 @@ class Unit:
             data={"date": datetime.now().strftime("%d-%m-%Y")}
         ),
     ):
-
+        print(unit)
         self.sub_units = pd.DataFrame()
         self.date_vector = date_vector
+        display(self.sub_units)
 
         if unit:
             sub_units = (
@@ -441,9 +445,7 @@ def convert_unit_value(value, source_unit, target_unit):
         .equals(
             value_to_si(0, target_unit)[1]
             .sub_units[["sub_unit_exponent", "base_unit_root_unit"]]
-            .sort_values(
-                ["sub_unit_exponent", "base_unit_root_unit"], ascending=False
-            )
+            .sort_values(["sub_unit_exponent", "base_unit_root_unit"], ascending=False)
         )
     ):
         raise ValueError(
