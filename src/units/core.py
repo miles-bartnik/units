@@ -323,6 +323,8 @@ class Unit:
                                CAST(sub_units.exponent AS FLOAT) AS sub_unit_exponent,
                                _combined_units.unit_name AS base_unit_name,
                                _combined_units.unit_symbol AS base_unit_symbol,
+                               _combined_units.prefixed_unit_name AS base_prefixed_unit_name,
+                               _combined_units.prefixed_unit_symbol AS base_prefixed_unit_symbol,
                                _combined_units.unit_root_unit AS base_unit_root_unit,
                                _combined_units.unit_conversion_factor AS conversion_factor,
                                _combined_units.unit_prefix_exponent AS prefix_exponent
@@ -336,6 +338,8 @@ class Unit:
                                SUM(sub_unit_exponent) AS sub_unit_exponent,
                                FIRST(base_unit_name) AS base_unit_name,
                                FIRST(base_unit_symbol) AS base_unit_symbol,
+                               FIRST(base_prefixed_unit_name) AS base_prefixed_unit_name,
+                               FIRST(base_prefixed_unit_symbol) AS base_prefixed_unit_symbol,
                                FIRST(base_unit_root_unit) AS base_unit_root_unit,
                                PRODUCT(conversion_factor) AS conversion_factor,
                                SUM(prefix_exponent) AS prefix_exponent
@@ -347,6 +351,8 @@ class Unit:
                                sub_unit_exponent,
                                base_unit_name,
                                base_unit_symbol,
+                               base_prefixed_unit_name,
+                               base_prefixed_unit_symbol,
                                base_unit_root_unit,
                                conversion_factor,
                                prefix_exponent
