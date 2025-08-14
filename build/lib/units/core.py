@@ -4,229 +4,83 @@ import re
 import math
 import duckdb
 import warnings
-
-_unit_regex = r"(?P<symbol>[°A-Za-z]+?)\^(?P<exponent>-?[\.\d]+?)"
+from datetime import datetime
+from . import supported
+import unicodedata
 
 _supported_units = pd.DataFrame.from_records(
-    [
-        {
-            "name": "second",
-            "root_unit": "s^1",
-            "conversion_factor": 1,
-            "symbol": "s",
-        },
-        {
-            "name": "minute",
-            "root_unit": "s^1",
-            "conversion_factor": 60,
-            "symbol": "min",
-        },
-        {
-            "name": "hour",
-            "root_unit": "s^1",
-            "conversion_factor": 3600,
-            "symbol": "h",
-        },
-        {
-            "name": "day",
-            "root_unit": "s^1",
-            "conversion_factor": 86400,
-            "symbol": "day",
-        },
-        {
-            "name": "solar day",
-            "root_unit": "s^1",
-            "conversion_factor": 86400,
-            "symbol": "solar_day",
-        },
-        {
-            "name": "month",
-            "root_unit": "month^1",
-            "conversion_factor": 1,
-            "symbol": "month",
-        },
-        {
-            "name": "metre",
-            "root_unit": "m^1",
-            "conversion_factor": 1,
-            "symbol": "m",
-        },
-        {
-            "name": "inch",
-            "root_unit": "m^1",
-            "conversion_factor": 0.0254,
-            "symbol": "in",
-        },
-        {
-            "name": "foot",
-            "root_unit": "m^1",
-            "conversion_factor": 0.3048,
-            "symbol": "foot",
-        },
-        {
-            "name": "mile",
-            "root_unit": "m^1",
-            "conversion_factor": 1609.344,
-            "symbol": "mi",
-        },
-        {
-            "name": "gram",
-            "root_unit": "g^1",
-            "conversion_factor": 1,
-            "symbol": "g",
-        },
-        {
-            "name": "pound",
-            "root_unit": "g^1",
-            "conversion_factor": 453.59237,
-            "symbol": "lb",
-        },
-        {
-            "name": "ounce",
-            "root_unit": "g^1",
-            "conversion_factor": 28.349523125,
-            "symbol": "oz",
-        },
-        {
-            "name": "troy_pound",
-            "root_unit": "g^1",
-            "conversion_factor": 373.2417216,
-            "symbol": "lbt",
-        },
-        {
-            "name": "troy_ounce",
-            "root_unit": "g^1",
-            "conversion_factor": 31.1034768,
-            "symbol": "ozt",
-        },
-        {
-            "name": "ampere",
-            "root_unit": "A^1",
-            "conversion_factor": 1,
-            "symbol": "A",
-        },
-        {
-            "name": "kelvin",
-            "root_unit": "K^1",
-            "conversion_factor": 1,
-            "symbol": "K",
-        },
-        {
-            "name": "mole",
-            "root_unit": "mol^1",
-            "conversion_factor": 1,
-            "symbol": "mol",
-        },
-        {
-            "name": "candela",
-            "root_unit": "cd^1",
-            "conversion_factor": 1,
-            "symbol": "cd",
-        },
-        {
-            "name": "tonne",
-            "root_unit": "g^1",
-            "conversion_factor": 10**6,
-            "symbol": "t",
-        },
-        {
-            "name": "fahrenheit",
-            "root_unit": "K^1",
-            "conversion_factor": round(5 / 9, 10),
-            "symbol": "°F",
-        },
-        {
-            "name": "celcius",
-            "root_unit": "K^1",
-            "conversion_factor": 1,
-            "symbol": "°C",
-        },
-        {
-            "name": "joule",
-            "root_unit": "kg^1m^2s^-2",
-            "conversion_factor": 1,
-            "symbol": "J",
-        },
-        {
-            "name": "british thermal unit",
-            "root_unit": "kg^1m^2s^-2",
-            "conversion_factor": 1055.05585262,
-            "symbol": "Btu",
-        },
-        {
-            "name": "volt",
-            "root_unit": "kg^1m^2s^-3A^-1",
-            "conversion_factor": 1,
-            "symbol": "V",
-        },
-        {
-            "name": "hertz",
-            "root_unit": "s^-1",
-            "conversion_factor": 1,
-            "symbol": "Hz",
-        },
-        {
-            "name": "revolutions_per_minute",
-            "root_unit": "s^-1",
-            "conversion_factor": round(1 / 60, 10),
-            "symbol": "rpm",
-        },
-        {
-            "name": "litre",
-            "root_unit": "m^3",
-            "conversion_factor": 1,
-            "symbol": "L",
-        },
-        {
-            "name": "newton",
-            "root_unit": "kg^1m^1s^-2",
-            "conversion_factor": 1,
-            "symbol": "N",
-        },
-        {
-            "name": "pound-force",
-            "root_unit": "kg^1m^1s^-2",
-            "conversion_factor": 4.448222,
-            "symbol": "lbf",
-        },
-        {
-            "name": "pascal",
-            "root_unit": "kg^1m^-1s^-2",
-            "conversion_factor": 1,
-            "symbol": "Pa",
-        },
-        {
-            "name": "pound-force per square inch",
-            "root_unit": "kg^1m^-1s^-2",
-            "conversion_factor": 6894.757,
-            "symbol": "psi",
-        },
-        {
-            "name": "coulumb",
-            "root_unit": "A^1s^1",
-            "conversion_factor": 1,
-            "symbol": "C",
-        },
-        {
-            "name": "radian",
-            "root_unit": "rad^1",
-            "conversion_factor": 1,
-            "symbol": "rad",
-        },
-        {
-            "name": "degree",
-            "root_unit": "rad^1",
-            "conversion_factor": 180 / math.pi,
-            "symbol": "deg",
-        },
-        {
-            "name": "knot",
-            "root_unit": "m^1s^-1",
-            "conversion_factor": 0.514444,
-            "symbol": "kn",
-        },
-    ]
+    supported.angular.units
+    + supported.currency.units
+    + supported.distance.units
+    + supported.electrical_current.units
+    + supported.electrical_charge.units
+    + supported.energy.units
+    + supported.force.units
+    + supported.frequency.units
+    + supported.luminosity.units
+    + supported.mass.units
+    + supported.quantity.units
+    + supported.speed.units
+    + supported.temperature.units
+    + supported.time.units
+    + supported.volume.units
 )
+
+currencies = [
+    "\$",
+    "\¢",
+    "\£",
+    "\¤",
+    "\¥",
+    "\֏",
+    "\৲",
+    "\৳",
+    "\৻",
+    "\૱",
+    "\௹",
+    "\฿",
+    "\៛",
+    "\₠",
+    "\₡",
+    "\₢",
+    "\₣",
+    "\₤",
+    "\₥",
+    "\₦",
+    "\₧",
+    "\₨",
+    "\₩",
+    "\₪",
+    "\₫",
+    "\€",
+    "\₭",
+    "\₮",
+    "\₯",
+    "\₰",
+    "\₱",
+    "\₲",
+    "\₳",
+    "\₴",
+    "\₵",
+    "\₶",
+    "\₷",
+    "\₸",
+    "\₺",
+    "\₻",
+    "\₼",
+    "\₽",
+    "\₾",
+    "\₿",
+    "\﹩",
+    "\＄",
+    "\￠",
+    "\￡",
+    "\￥",
+    "\￦",
+]
+
+
+_unit_regex = rf"(?P<symbol>[°A-Za-z{''.join(currencies)}]+?)\^(?P<exponent>-?[\.\d]+?)"
 
 _SI_prefixes = pd.DataFrame.from_records(
     [
@@ -368,65 +222,80 @@ _harvestman.close()
 
 
 class Unit:
-    def __init__(self, unit: str = ""):
+    def __init__(
+        self,
+        unit: str = "",
+        date_vector: pd.Series = pd.Series(
+            data={"date": datetime.now().strftime("%d-%m-%Y")}
+        ),
+        macro_group:str=""
+    ):
         self.sub_units = pd.DataFrame()
+        self.date_vector = date_vector
+        self.macro_group = macro_group
 
-        if unit:
-            sub_units = (
-                pd.DataFrame.from_records(
-                    [match.groupdict() for match in re.finditer(_unit_regex, unit)]
+        # Holy fuck I need to comment here on how fucking terribly pandas handles nan
+        if (unit) and (type(unit) is str):
+            if unit.lower() != "nan":
+                sub_units = (
+                    pd.DataFrame.from_records(
+                        [match.groupdict() for match in re.finditer(_unit_regex, unit)]
+                    )
+                    .reset_index()
+                    .rename(columns={"index": "order"})
                 )
-                .reset_index()
-                .rename(columns={"index": "order"})
-            )
+                if not sub_units.empty:
+                    if "ft" in sub_units.symbol.unique():
+                        warnings.warn(
+                            "WARNING: 'ft' defaults to femtoton. If imperial foot is required, it must be specified as 'foot'"
+                        )
 
-            if "ft" in sub_units.symbol.unique():
-                warnings.warn(
-                    "WARNING: 'ft' defaults to femtoton. If imperial foot is required, it must be specified as 'foot'"
-                )
+                    _harvestman = duckdb.connect(":memory:")
 
-            _harvestman = duckdb.connect(":memory:")
+                    try:
+                        self.sub_units = _harvestman.execute(
+                            rf"""
+                        WITH base AS (
+                        SELECT sub_units.order + 1 AS sub_unit_order,
+                               sub_units.symbol AS sub_unit_symbol, 
+                               CAST(sub_units.exponent AS FLOAT) AS sub_unit_exponent,
+                               _combined_units.unit_name AS base_unit_name,
+                               _combined_units.unit_symbol AS base_unit_symbol,
+                               _combined_units.unit_root_unit AS base_unit_root_unit,
+                               _combined_units.unit_conversion_factor AS conversion_factor,
+                               _combined_units.unit_prefix_exponent AS prefix_exponent
+                        FROM sub_units
+                        LEFT JOIN _combined_units
+                        ON sub_units.symbol = _combined_units.unit_symbol
+                        ),
+                        ordered AS (
+                        SELECT MAX(sub_unit_order) AS sub_unit_order,
+                               sub_unit_symbol,
+                               SUM(sub_unit_exponent) AS sub_unit_exponent,
+                               FIRST(base_unit_name) AS base_unit_name,
+                               FIRST(base_unit_symbol) AS base_unit_symbol,
+                               FIRST(base_unit_root_unit) AS base_unit_root_unit,
+                               PRODUCT(conversion_factor) AS conversion_factor,
+                               SUM(prefix_exponent) AS prefix_exponent
+                        FROM base GROUP BY sub_unit_symbol
+                        HAVING SUM(sub_unit_exponent) != 0
+                        )
+                        SELECT ROW_NUMBER() OVER (ORDER BY sub_unit_order ASC) AS sub_unit_order,
+                               sub_unit_symbol,
+                               sub_unit_exponent,
+                               base_unit_name,
+                               base_unit_symbol,
+                               base_unit_root_unit,
+                               conversion_factor,
+                               prefix_exponent
+                        FROM ordered
+                        """
+                        ).df()
 
-            self.sub_units = _harvestman.execute(
-                rf"""
-            WITH base AS (
-            SELECT sub_units.order + 1 AS sub_unit_order,
-                   sub_units.symbol AS sub_unit_symbol, 
-                   CAST(sub_units.exponent AS FLOAT) AS sub_unit_exponent,
-                   _combined_units.unit_name AS base_unit_name,
-                   _combined_units.unit_symbol AS base_unit_symbol,
-                   _combined_units.unit_root_unit AS base_unit_root_unit,
-                   _combined_units.unit_conversion_factor AS conversion_factor,
-                   _combined_units.unit_prefix_exponent AS prefix_exponent
-            FROM sub_units
-            LEFT JOIN _combined_units
-            ON sub_units.symbol = _combined_units.unit_symbol
-            ),
-            ordered AS (
-            SELECT MAX(sub_unit_order) AS sub_unit_order,
-                   sub_unit_symbol,
-                   SUM(sub_unit_exponent) AS sub_unit_exponent,
-                   FIRST(base_unit_name) AS base_unit_name,
-                   FIRST(base_unit_symbol) AS base_unit_symbol,
-                   FIRST(base_unit_root_unit) AS base_unit_root_unit,
-                   PRODUCT(conversion_factor) AS conversion_factor,
-                   SUM(prefix_exponent) AS prefix_exponent
-            FROM base GROUP BY sub_unit_symbol
-            HAVING SUM(sub_unit_exponent) != 0
-            )
-            SELECT ROW_NUMBER() OVER (ORDER BY sub_unit_order ASC) AS sub_unit_order,
-                   sub_unit_symbol,
-                   sub_unit_exponent,
-                   base_unit_name,
-                   base_unit_symbol,
-                   base_unit_root_unit,
-                   conversion_factor,
-                   prefix_exponent
-            FROM ordered
-            """
-            ).df()
+                        _harvestman.close()
 
-            _harvestman.close()
+                    except:
+                        self.sub_units = pd.DataFrame()
 
         if not self.sub_units.empty:
             self.name = "".join(
@@ -468,6 +337,13 @@ class Unit:
         else:
             self.name = ""
 
+        self._node_data = {
+            "label": self.name,
+            "type": type(self),
+            "base": type(self).__bases__[0],
+            "macro_group": self.macro_group,
+        }
+
     def reciprocal(self):
         if not self.sub_units.empty:
             return Unit(
@@ -491,13 +367,6 @@ class Unit:
             )
         else:
             return Unit()
-
-    def _node_data(self):
-        return {
-            "label": self.name,
-            "type": type(self),
-            "base": type(self).__bases__[0],
-        }
 
     def _inbound_edge_data(self):
         return {}
@@ -581,9 +450,7 @@ def convert_unit_value(value, source_unit, target_unit):
         .equals(
             value_to_si(0, target_unit)[1]
             .sub_units[["sub_unit_exponent", "base_unit_root_unit"]]
-            .sort_values(
-                ["sub_unit_exponent", "base_unit_root_unit"], ascending=False
-            )
+            .sort_values(["sub_unit_exponent", "base_unit_root_unit"], ascending=False)
         )
     ):
         raise ValueError(

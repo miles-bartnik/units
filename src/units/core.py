@@ -112,35 +112,6 @@ _SI_prefixes = pd.DataFrame.from_records(
     ]
 )
 
-
-def _fahrenheit_rankine(unit_value):
-    unit_value = unit_value + 459.67
-    return unit_value
-
-
-def _rankine_fahrenheit(unit_value):
-    unit_value = unit_value - 459.67
-    return unit_value
-
-
-def _celcius_kelvin(unit_value):
-    unit_value = unit_value + 273.15
-    return unit_value
-
-
-def _kelvin_celcius(unit_value):
-    unit_value = unit_value - 273.15
-    return unit_value
-
-
-def _rankine_kelvin(unit_value):
-    return unit_value * 5 / 9
-
-
-def _kelvin_rankine(unit_value):
-    return unit_value * 9 / 5
-
-
 _harvestman = duckdb.connect(":memory:")
 
 _combined_units = _harvestman.execute(
@@ -208,8 +179,10 @@ WITH supported_units AS (
                FALSE AS is_si 
         FROM combined_non_si_units
         )
-SELECT CONCAT(prefix_name, name) AS unit_name,
-       CONCAT(prefix_symbol, symbol) AS unit_symbol,
+SELECT CONCAT(prefix_name, name) AS prefixed_unit_name,
+       CONCAT(prefix_symbol, symbol) AS prefixed_unit_symbol,
+       name AS unit_name,
+       symbol AS unit_symbol, 
        root_unit AS unit_root_unit,
        conversion_factor AS unit_conversion_factor,
        prefix_exponent AS unit_prefix_exponent, 
@@ -217,6 +190,95 @@ SELECT CONCAT(prefix_name, name) AS unit_name,
 FROM combined_units
 """
 ).df()
+
+_shift_factors = pd.DataFrame.from_records(
+    [
+        {
+            "source_unit": "°C",
+            "target_unit": "K",
+            "pre_shift_factor": 273.15,
+            "conversion_factor": 1,
+            "post_shift_factor": 0,
+        },
+        {
+            "source_unit": "°C",
+            "target_unit": "°R",
+            "pre_shift_factor": 273.15,
+            "conversion_factor": 9 / 5,
+            "post_shift_factor": 0,
+        },
+        {
+            "source_unit": "°C",
+            "target_unit": "°F",
+            "pre_shift_factor": 273.15,
+            "conversion_factor": 9 / 5,
+            "post_shift_factor": -459.67,
+        },
+        {
+            "source_unit": "°F",
+            "target_unit": "°R",
+            "pre_shift_factor": 459.67,
+            "conversion_factor": 1,
+            "post_shift_factor": 0,
+        },
+        {
+            "source_unit": "°F",
+            "target_unit": "K",
+            "pre_shift_factor": 459.67,
+            "conversion_factor": 5 / 9,
+            "post_shift_factor": 0,
+        },
+        {
+            "source_unit": "°F",
+            "target_unit": "°C",
+            "pre_shift_factor": 459.67,
+            "conversion_factor": 5 / 9,
+            "post_shift_factor": -273.15,
+        },
+        {
+            "source_unit": "K",
+            "target_unit": "°R",
+            "pre_shift_factor": 0,
+            "conversion_factor": 9 / 5,
+            "post_shift_factor": 0,
+        },
+        {
+            "source_unit": "K",
+            "target_unit": "°F",
+            "pre_shift_factor": 0,
+            "conversion_factor": 9 / 5,
+            "post_shift_factor": 459.67,
+        },
+        {
+            "source_unit": "K",
+            "target_unit": "°C",
+            "pre_shift_factor": 0,
+            "conversion_factor": 1,
+            "post_shift_factor": -273.15,
+        },
+        {
+            "source_unit": "°R",
+            "target_unit": "K",
+            "pre_shift_factor": 0,
+            "conversion_factor": 5 / 9,
+            "post_shift_factor": 0,
+        },
+        {
+            "source_unit": "°R",
+            "target_unit": "°C",
+            "pre_shift_factor": 0,
+            "conversion_factor": 9 / 5,
+            "post_shift_factor": -273.15,
+        },
+        {
+            "source_unit": "°R",
+            "target_unit": "°F",
+            "pre_shift_factor": -459.67,
+            "conversion_factor": 1,
+            "post_shift_factor": 0,
+        },
+    ]
+)
 
 _harvestman.close()
 
@@ -228,66 +290,74 @@ class Unit:
         date_vector: pd.Series = pd.Series(
             data={"date": datetime.now().strftime("%d-%m-%Y")}
         ),
+        macro_group: str = "",
     ):
         self.sub_units = pd.DataFrame()
         self.date_vector = date_vector
+        self.macro_group = macro_group
 
-        if unit:
-            sub_units = (
-                pd.DataFrame.from_records(
-                    [match.groupdict() for match in re.finditer(_unit_regex, unit)]
+        # Holy fuck I need to comment here on how fucking terribly pandas handles nan
+        if (unit) and (type(unit) is str):
+            if unit.lower() != "nan":
+                sub_units = (
+                    pd.DataFrame.from_records(
+                        [match.groupdict() for match in re.finditer(_unit_regex, unit)]
+                    )
+                    .reset_index()
+                    .rename(columns={"index": "order"})
                 )
-                .reset_index()
-                .rename(columns={"index": "order"})
-            )
+                if not sub_units.empty:
+                    if "ft" in sub_units.symbol.unique():
+                        warnings.warn(
+                            "WARNING: 'ft' defaults to femtoton. If imperial foot is required, it must be specified as 'foot'"
+                        )
 
-            if "ft" in sub_units.symbol.unique():
-                warnings.warn(
-                    "WARNING: 'ft' defaults to femtoton. If imperial foot is required, it must be specified as 'foot'"
-                )
+                    _harvestman = duckdb.connect(":memory:")
 
-            _harvestman = duckdb.connect(":memory:")
+                    try:
+                        self.sub_units = _harvestman.execute(
+                            rf"""
+                        WITH base AS (
+                        SELECT sub_units.order + 1 AS sub_unit_order,
+                               sub_units.symbol AS sub_unit_symbol, 
+                               CAST(sub_units.exponent AS FLOAT) AS sub_unit_exponent,
+                               _combined_units.unit_name AS base_unit_name,
+                               _combined_units.unit_symbol AS base_unit_symbol,
+                               _combined_units.unit_root_unit AS base_unit_root_unit,
+                               _combined_units.unit_conversion_factor AS conversion_factor,
+                               _combined_units.unit_prefix_exponent AS prefix_exponent
+                        FROM sub_units
+                        LEFT JOIN _combined_units
+                        ON sub_units.symbol = _combined_units.unit_symbol
+                        ),
+                        ordered AS (
+                        SELECT MAX(sub_unit_order) AS sub_unit_order,
+                               sub_unit_symbol,
+                               SUM(sub_unit_exponent) AS sub_unit_exponent,
+                               FIRST(base_unit_name) AS base_unit_name,
+                               FIRST(base_unit_symbol) AS base_unit_symbol,
+                               FIRST(base_unit_root_unit) AS base_unit_root_unit,
+                               PRODUCT(conversion_factor) AS conversion_factor,
+                               SUM(prefix_exponent) AS prefix_exponent
+                        FROM base GROUP BY sub_unit_symbol
+                        HAVING SUM(sub_unit_exponent) != 0
+                        )
+                        SELECT ROW_NUMBER() OVER (ORDER BY sub_unit_order ASC) AS sub_unit_order,
+                               sub_unit_symbol,
+                               sub_unit_exponent,
+                               base_unit_name,
+                               base_unit_symbol,
+                               base_unit_root_unit,
+                               conversion_factor,
+                               prefix_exponent
+                        FROM ordered
+                        """
+                        ).df()
 
-            self.sub_units = _harvestman.execute(
-                rf"""
-            WITH base AS (
-            SELECT sub_units.order + 1 AS sub_unit_order,
-                   sub_units.symbol AS sub_unit_symbol, 
-                   CAST(sub_units.exponent AS FLOAT) AS sub_unit_exponent,
-                   _combined_units.unit_name AS base_unit_name,
-                   _combined_units.unit_symbol AS base_unit_symbol,
-                   _combined_units.unit_root_unit AS base_unit_root_unit,
-                   _combined_units.unit_conversion_factor AS conversion_factor,
-                   _combined_units.unit_prefix_exponent AS prefix_exponent
-            FROM sub_units
-            LEFT JOIN _combined_units
-            ON sub_units.symbol = _combined_units.unit_symbol
-            ),
-            ordered AS (
-            SELECT MAX(sub_unit_order) AS sub_unit_order,
-                   sub_unit_symbol,
-                   SUM(sub_unit_exponent) AS sub_unit_exponent,
-                   FIRST(base_unit_name) AS base_unit_name,
-                   FIRST(base_unit_symbol) AS base_unit_symbol,
-                   FIRST(base_unit_root_unit) AS base_unit_root_unit,
-                   PRODUCT(conversion_factor) AS conversion_factor,
-                   SUM(prefix_exponent) AS prefix_exponent
-            FROM base GROUP BY sub_unit_symbol
-            HAVING SUM(sub_unit_exponent) != 0
-            )
-            SELECT ROW_NUMBER() OVER (ORDER BY sub_unit_order ASC) AS sub_unit_order,
-                   sub_unit_symbol,
-                   sub_unit_exponent,
-                   base_unit_name,
-                   base_unit_symbol,
-                   base_unit_root_unit,
-                   conversion_factor,
-                   prefix_exponent
-            FROM ordered
-            """
-            ).df()
+                        _harvestman.close()
 
-            _harvestman.close()
+                    except:
+                        self.sub_units = pd.DataFrame()
 
         if not self.sub_units.empty:
             self.name = "".join(
@@ -329,6 +399,13 @@ class Unit:
         else:
             self.name = ""
 
+        self._node_data = {
+            "label": self.name,
+            "type": type(self),
+            "base": type(self).__bases__[0],
+            "macro_group": self.macro_group,
+        }
+
     def reciprocal(self):
         if not self.sub_units.empty:
             return Unit(
@@ -353,13 +430,6 @@ class Unit:
         else:
             return Unit()
 
-    def _node_data(self):
-        return {
-            "label": self.name,
-            "type": type(self),
-            "base": type(self).__bases__[0],
-        }
-
     def _inbound_edge_data(self):
         return {}
 
@@ -373,61 +443,58 @@ _combined_units["unit_root_unit_as_unit"] = _combined_units.apply(
 
 
 def value_to_si(value, unit):
-    if not unit.name:
-        return value, unit
-    elif unit.name == "°F^1":
-        return _rankine_kelvin(_fahrenheit_rankine(value)), Unit("K^1")
-    elif unit.name == "°C^1":
-        return _celcius_kelvin(value), Unit("K^1")
-    elif unit.name == "°R^1":
-        return _rankine_kelvin(value), Unit("K^1")
-    else:
-        sub_units = unit.sub_units
+    sub_units = unit.sub_units
 
-        _harvestman = duckdb.connect(":memory:")
+    _harvestman = duckdb.connect(":memory:")
 
-        sub_units = _harvestman.execute(
-            rf"""
-        SELECT * FROM 
-        (SELECT base_unit_root_unit, SUM(sub_unit_exponent) AS sub_unit_exponent, POWER(PRODUCT(conversion_factor*POWER(10, prefix_exponent)), SUM(sub_unit_exponent)) AS conversion_factor FROM sub_units GROUP BY base_unit_root_unit)
-        WHERE sub_unit_exponent!=0
-        ORDER BY sub_unit_exponent DESC, base_unit_root_unit ASC
-        """
-        ).df()
-
-        _harvestman.close()
-
-        conversion_factor = sub_units["conversion_factor"].product()
-
-        root_unit = "".join(
-            [
-                rf"{row['symbol']}^{row['exponent']}"
-                for index, row in pd.DataFrame.from_records(
-                    [
-                        {
-                            "symbol": unit["symbol"],
-                            "exponent": float(unit["exponent"])
-                            * float(row["sub_unit_exponent"]),
-                        }
-                        for index, row in sub_units.iterrows()
-                        for unit in [
-                            match.groupdict()
-                            for match in re.finditer(
-                                _unit_regex,
-                                row["base_unit_root_unit"],
-                            )
-                        ]
-                    ]
-                )
-                .groupby("symbol")
-                .sum()
-                .reset_index()
-                .sort_values(["exponent", "symbol"], ascending=False)
-                .iterrows()
-            ]
+    sub_units = _harvestman.execute(
+        rf"""
+        WITH shift_values AS (
+            SELECT CASE WHEN sub_unit_symbol == '°C' THEN (SELECT ) WHEN sub_unit_symbol == '°F' THEN  END AS pre_shift
+            FROM sub_units
         )
+        
+        
+    SELECT * FROM 
+    (SELECT base_unit_root_unit, SUM(sub_unit_exponent) AS sub_unit_exponent, POWER(PRODUCT(conversion_factor*POWER(10, prefix_exponent)), SUM(sub_unit_exponent)) AS conversion_factor FROM sub_units GROUP BY base_unit_root_unit)
+    WHERE sub_unit_exponent!=0
+    ORDER BY sub_unit_exponent DESC, base_unit_root_unit ASC
+    """
+    ).df()
 
-        return value * conversion_factor, Unit(root_unit)
+    _harvestman.close()
+
+    conversion_factor = sub_units["conversion_factor"].product()
+
+    root_unit = "".join(
+        [
+            rf"{row['symbol']}^{row['exponent']}"
+            for index, row in pd.DataFrame.from_records(
+                [
+                    {
+                        "symbol": unit["symbol"],
+                        "exponent": float(unit["exponent"])
+                        * float(row["sub_unit_exponent"]),
+                    }
+                    for index, row in sub_units.iterrows()
+                    for unit in [
+                        match.groupdict()
+                        for match in re.finditer(
+                            _unit_regex,
+                            row["base_unit_root_unit"],
+                        )
+                    ]
+                ]
+            )
+            .groupby("symbol")
+            .sum()
+            .reset_index()
+            .sort_values(["exponent", "symbol"], ascending=False)
+            .iterrows()
+        ]
+    )
+
+    return value * conversion_factor, Unit(root_unit)
 
 
 def convert_unit_value(value, source_unit, target_unit):
@@ -451,61 +518,53 @@ def convert_unit_value(value, source_unit, target_unit):
         """
         )
 
-    if target_unit.name == "°F^1":
-        return _rankine_fahrenheit(_kelvin_rankine(si_value)), target_unit
-    elif target_unit.name == "°C^1":
-        return _kelvin_celcius(si_value), target_unit
-    elif target_unit.name == "°R^1":
-        return (
-            _kelvin_rankine(si_value),
-            target_unit,
-        )
-    elif target_unit.name == "K^1":
-        return si_value, target_unit
-    else:
-        sub_units = target_unit.sub_units
+    sub_units = target_unit.sub_units
 
-        _harvestman = duckdb.connect(":memory:")
+    _harvestman = duckdb.connect(":memory:")
 
-        sub_units = _harvestman.execute(
-            rf"""
-            SELECT * FROM 
-            (SELECT base_unit_root_unit, SUM(sub_unit_exponent) AS sub_unit_exponent, POWER(PRODUCT((1/conversion_factor)*POWER(10, -prefix_exponent)), -SUM(sub_unit_exponent)) AS conversion_factor FROM sub_units GROUP BY base_unit_root_unit)
-            WHERE sub_unit_exponent!=0
-            ORDER BY sub_unit_exponent DESC, base_unit_root_unit ASC
-            """
-        ).df()
+    sub_units = _harvestman.execute(
+        rf"""
+        SELECT * FROM (
+                       SELECT base_unit_root_unit,
+                              SUM(sub_unit_exponent) AS sub_unit_exponent,
+                              POWER(PRODUCT((1/conversion_factor)*POWER(10, -prefix_exponent)),
+                              -SUM(sub_unit_exponent)) AS conversion_factor 
+                       FROM sub_units GROUP BY base_unit_root_unit)
+                       WHERE sub_unit_exponent!=0
+        ORDER BY sub_unit_exponent DESC, base_unit_root_unit ASC
+        """
+    ).df()
 
-        _harvestman.close()
+    _harvestman.close()
 
-        conversion_factor = 1 / sub_units["conversion_factor"].product()
+    conversion_factor = 1 / sub_units["conversion_factor"].product()
 
-        # root_unit = "".join(
-        #     [
-        #         rf"{row['symbol']}^{row['exponent']}"
-        #         for index, row in pd.DataFrame.from_records(
-        #             [
-        #                 {
-        #                     "symbol": unit["symbol"],
-        #                     "exponent": float(unit["exponent"])
-        #                     * float(row["sub_unit_exponent"]),
-        #                 }
-        #                 for index, row in sub_units.iterrows()
-        #                 for unit in [
-        #                     match.groupdict()
-        #                     for match in re.finditer(
-        #                         _unit_regex,
-        #                         row["base_unit_root_unit"],
-        #                     )
-        #                 ]
-        #             ]
-        #         )
-        #         .groupby("symbol")
-        #         .sum()
-        #         .reset_index()
-        #         .sort_values(["exponent", "symbol"], ascending=False)
-        #         .iterrows()
-        #     ]
-        # )
+    # root_unit = "".join(
+    #     [
+    #         rf"{row['symbol']}^{row['exponent']}"
+    #         for index, row in pd.DataFrame.from_records(
+    #             [
+    #                 {
+    #                     "symbol": unit["symbol"],
+    #                     "exponent": float(unit["exponent"])
+    #                     * float(row["sub_unit_exponent"]),
+    #                 }
+    #                 for index, row in sub_units.iterrows()
+    #                 for unit in [
+    #                     match.groupdict()
+    #                     for match in re.finditer(
+    #                         _unit_regex,
+    #                         row["base_unit_root_unit"],
+    #                     )
+    #                 ]
+    #             ]
+    #         )
+    #         .groupby("symbol")
+    #         .sum()
+    #         .reset_index()
+    #         .sort_values(["exponent", "symbol"], ascending=False)
+    #         .iterrows()
+    #     ]
+    # )
 
-        return si_value * conversion_factor, target_unit
+    return si_value * conversion_factor, target_unit
