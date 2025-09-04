@@ -12,7 +12,7 @@ units = [
         "name": "degree",
         "root_unit": "rad^1",
         "conversion_factor": 180 / math.pi,
-        "symbol": "deg",
+        "symbol": "°",
         "alternative_symbols": [],
     },
 ]
