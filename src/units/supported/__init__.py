@@ -1,6 +1,7 @@
 from . import (
     angular,
     currency,
+    dimensionless,
     distance,
     electrical_charge,
     electrical_current,
@@ -10,6 +11,7 @@ from . import (
     frequency,
     luminosity,
     mass,
+    power,
     pressure,
     quantity,
     speed,

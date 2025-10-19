@@ -34,11 +34,4 @@ units = [
         "symbol": "solar_day",
         "alternative_symbols": [],
     },
-    {
-        "name": "month",
-        "root_unit": "month^1",
-        "conversion_factor": 1,
-        "symbol": "month",
-        "alternative_symbols": [],
-    },
 ]

@@ -1,3 +1,7 @@
+"""
+Units module
+"""
+
 import pandas as pd
 from typing import List
 import re
@@ -7,6 +11,8 @@ import warnings
 from datetime import datetime
 from . import supported
 import unicodedata
+import types
+
 
 currencies = [
     "\$",
@@ -61,35 +67,27 @@ currencies = [
     "\￦",
 ]
 
-_unit_regex = rf"(?P<symbol>[°A-Za-z{''.join(currencies)}]+?)\^(?P<exponent>-?[\.\d]+?)"
+_unit_regex = (
+    rf"(?P<symbol>[′°A-Za-z{''.join(currencies)}]+?)\^(?P<exponent>-?[\.\d]+?)"
+)
 
 _supported_units = pd.DataFrame.from_records(
-    [{"type": "angular"} | unit for unit in supported.angular.units]
-    + [{"type": "currency"} | unit for unit in supported.currency.units]
-    + [{"type": "distance"} | unit for unit in supported.distance.units]
-    + [
-        {"type": "electrical_current"} | unit
-        for unit in supported.electrical_current.units
+    [
+        {"type": quantity[0]} | unit
+        for quantity in [
+            x for x in supported.__dict__.items() if isinstance(x[1], types.ModuleType)
+        ]
+        for unit in quantity[1].units
     ]
-    + [
-        {"type": "electrical_charge"} | unit
-        for unit in supported.electrical_charge.units
-    ]
-    + [{"type": "energy"} | unit for unit in supported.energy.units]
-    + [{"type": "force"} | unit for unit in supported.force.units]
-    + [{"type": "frequency"} | unit for unit in supported.frequency.units]
-    + [{"type": "luminosity"} | unit for unit in supported.luminosity.units]
-    + [{"type": "mass"} | unit for unit in supported.mass.units]
-    + [{"type": "pressure"} | unit for unit in supported.pressure.units]
-    + [{"type": "quantity"} | unit for unit in supported.quantity.units]
-    + [{"type": "speed"} | unit for unit in supported.speed.units]
-    + [{"type": "temperature"} | unit for unit in supported.temperature.units]
-    + [{"type": "time"} | unit for unit in supported.time.units]
-    + [{"type": "volume"} | unit for unit in supported.volume.units]
 )
 
 _supported_units["root_unit_symbol"] = _supported_units.apply(
-    lambda row: re.match(_unit_regex, row["root_unit"]).groupdict()["symbol"], axis=1
+    lambda row: (
+        re.match(_unit_regex, row["root_unit"]).groupdict()["symbol"]
+        if row["root_unit"]
+        else ""
+    ),
+    axis=1,
 )
 
 _SI_prefixes = pd.DataFrame.from_records(
@@ -124,31 +122,60 @@ _SI_prefixes = pd.DataFrame.from_records(
 
 _harvestman = duckdb.connect(":memory:")
 
+
 _shift_factors = pd.DataFrame.from_records(
     [
         {
-            "source_unit": "°C",
-            "target_unit": "K",
+            "source_unit": "°C^1",
+            "target_unit": "K^1",
             "pre_shift_factor": 273.15,
-            "conversion_factor": 1,
-            "post_shift_factor": 0,
+            "conversion_factor": 1.0,
+            "post_shift_factor": 0.0,
         },
         {
-            "source_unit": "°F",
-            "target_unit": "K",
+            "source_unit": "°F^1",
+            "target_unit": "K^1",
             "pre_shift_factor": 459.67,
             "conversion_factor": 5 / 9,
-            "post_shift_factor": 0,
+            "post_shift_factor": 0.0,
         },
         {
-            "source_unit": "°R",
-            "target_unit": "K",
-            "pre_shift_factor": 0,
+            "source_unit": "°R^1",
+            "target_unit": "K^1",
+            "pre_shift_factor": 0.0,
             "conversion_factor": 5 / 9,
-            "post_shift_factor": 0,
+            "post_shift_factor": 0.0,
         },
     ]
 )
+
+for target_unit in ["°C^1", "°F^1", "°R^1"]:
+    _shift_factors = pd.concat(
+        [
+            _shift_factors,
+            pd.DataFrame.from_records(
+                [
+                    {
+                        "source_unit": "K^1",
+                        "target_unit": target_unit,
+                        "pre_shift_factor": -_shift_factors[
+                            (_shift_factors["source_unit"] == target_unit)
+                            & (_shift_factors["target_unit"] == "K^1")
+                        ]["post_shift_factor"].iloc[0],
+                        "conversion_factor": _shift_factors[
+                            (_shift_factors["source_unit"] == target_unit)
+                            & (_shift_factors["target_unit"] == "K^1")
+                        ]["conversion_factor"].iloc[0]
+                        ** -1,
+                        "post_shift_factor": -_shift_factors[
+                            (_shift_factors["source_unit"] == target_unit)
+                            & (_shift_factors["target_unit"] == "K^1")
+                        ]["pre_shift_factor"].iloc[0],
+                    }
+                ]
+            ),
+        ]
+    )
 
 
 _combined_units = _harvestman.execute(
@@ -165,12 +192,12 @@ WITH supported_units AS (
     si_units AS (
         SELECT * FROM supported_units 
         WHERE conversion_factor_check IS TRUE
-            AND type NOT IN ['currency']
+            AND type NOT IN ('currency')
         ),
     non_si_units AS (
         SELECT * FROM supported_units 
         WHERE NOT conversion_factor_check IS TRUE
-            OR type IN ['currency']
+            OR type IN ('currency')
     ),
     si_prefixes AS (
         SELECT name AS prefix_name, symbol AS prefix_symbol, exponent AS prefix_exponent FROM _SI_prefixes
@@ -178,6 +205,7 @@ WITH supported_units AS (
     combined_si_units AS (
         SELECT si_units.name,
                si_units.symbol,
+               si_units.type,
                si_units.root_unit,
                si_units.root_unit_symbol,
                si_units.conversion_factor,
@@ -189,6 +217,7 @@ WITH supported_units AS (
     combined_non_si_units AS ( 
         SELECT non_si_units.name,
                non_si_units.symbol,
+               non_si_units.type,
                non_si_units.root_unit,
                non_si_units.root_unit_symbol,
                non_si_units.conversion_factor,
@@ -203,6 +232,7 @@ WITH supported_units AS (
         SELECT name,
                symbol,
                root_unit,
+               type,
                root_unit_symbol,
                conversion_factor,
                prefix_name,
@@ -214,6 +244,7 @@ WITH supported_units AS (
         SELECT name,
                symbol,
                root_unit,
+               type,
                root_unit_symbol,
                conversion_factor,
                prefix_name,
@@ -226,9 +257,11 @@ SELECT CONCAT(prefix_name, name) AS prefixed_unit_name,
        CONCAT(prefix_symbol, symbol) AS prefixed_unit_symbol,
        name AS unit_name,
        symbol AS unit_symbol, 
+       type AS unit_type,
        root_unit AS root_unit,
        root_unit_symbol AS root_unit_symbol,
        conversion_factor AS conversion_factor,
+       prefix_symbol AS prefix_symbol,
        prefix_exponent AS prefix_exponent, 
        is_si AS unit_is_si
 FROM combined_units 
@@ -268,62 +301,62 @@ class Unit:
                         warnings.warn(
                             "WARNING: 'ft' defaults to femtoton. If imperial foot is required, it must be specified as 'foot'"
                         )
+                    if "kt" in sub_units.symbol.unique():
+                        warnings.warn(
+                            "WARNING: 'kt' defaults to kiloton. If imperial knot is required, it must be specified as 'knot' or 'kn'"
+                        )
 
                     _harvestman = duckdb.connect(":memory:")
 
-                    try:
-                        self.sub_units = _harvestman.execute(
-                            rf"""
-                            WITH base AS (
-                                    SELECT sub_units.order + 1 AS sub_unit_order,
-                                           sub_units.symbol AS sub_unit_symbol,
-                                           CAST(sub_units.exponent AS FLOAT) AS sub_unit_exponent,
-                                           _combined_units.unit_name AS non_prefixed_unit_name,
-                                           _combined_units.unit_symbol AS non_prefixed_unit_symbol,
-                                           _combined_units.prefixed_unit_name AS unit_name,
-                                           _combined_units.root_unit AS root_unit,
-                                           _combined_units.conversion_factor AS conversion_factor,
-                                           _combined_units.prefix_exponent AS prefix_exponent,
-                                    FROM sub_units
-                                    LEFT JOIN _combined_units
-                                    ON sub_units.symbol = _combined_units.prefixed_unit_symbol
-                                    ),
-                                    ordered AS (
-                                    SELECT MAX(sub_unit_order) AS sub_unit_order,
-                                           FIRST(non_prefixed_unit_symbol) AS sub_unit_symbol,
-                                           FIRST(non_prefixed_unit_name) AS sub_unit_name,
-                                           SUM(sub_unit_exponent) AS sub_unit_exponent,
-                                           FIRST(root_unit) AS root_unit,
-                                           PRODUCT(conversion_factor) AS conversion_factor,
-                                           SUM(prefix_exponent) AS prefix_exponent,
-                                    FROM base GROUP BY sub_unit_symbol
-                                    HAVING SUM(sub_unit_exponent) != 0
-                                    )
-                            SELECT ROW_NUMBER() OVER (ORDER BY sub_unit_order ASC) AS order,
-                                   sub_unit_name AS unit_name,
-                                   sub_unit_symbol AS symbol,
-                                   root_unit AS root_unit,
-                                   conversion_factor,
-                                   sub_unit_exponent AS exponent,
-                                   prefix_exponent,
-                            FROM ordered
-                            """
-                        ).df()
+                    self.sub_units = _harvestman.execute(
+                        rf"""
+                        WITH base AS (
+                                SELECT sub_units.order + 1 AS sub_unit_order,
+                                       sub_units.symbol AS sub_unit_symbol,
+                                       CAST(sub_units.exponent AS FLOAT) AS sub_unit_exponent,
+                                       _combined_units.unit_name AS non_prefixed_unit_name,
+                                       _combined_units.unit_symbol AS non_prefixed_unit_symbol,
+                                       _combined_units.unit_type AS unit_type,
+                                       _combined_units.prefixed_unit_name AS unit_name,
+                                       _combined_units.root_unit AS root_unit,
+                                       _combined_units.conversion_factor AS conversion_factor,
+                                       _combined_units.prefix_exponent AS prefix_exponent,
+                                       _combined_units.prefix_symbol AS prefix_symbol,
+                                FROM sub_units
+                                LEFT JOIN _combined_units
+                                ON sub_units.symbol = _combined_units.prefixed_unit_symbol
+                                ),
+                                ordered AS (
+                                SELECT MAX(sub_unit_order) AS sub_unit_order,
+                                       FIRST(sub_unit_symbol) AS sub_unit_symbol,
+                                       FIRST(unit_name) AS sub_unit_name,
+                                       FIRST(non_prefixed_unit_symbol) AS non_prefixed_sub_unit_symbol,
+                                       FIRST(non_prefixed_unit_name) AS non_prefixed_sub_unit_name,
+                                       FIRST(unit_type) AS sub_unit_type,
+                                       SUM(sub_unit_exponent) AS sub_unit_exponent,
+                                       FIRST(root_unit) AS root_unit,
+                                       PRODUCT(conversion_factor) AS conversion_factor,
+                                       SUM(prefix_exponent) AS prefix_exponent,
+                                       FIRST(prefix_symbol) AS prefix_symbol
+                                FROM base GROUP BY sub_unit_symbol
+                                HAVING SUM(sub_unit_exponent) != 0
+                                )
+                        SELECT ROW_NUMBER() OVER (ORDER BY sub_unit_order ASC) AS order,
+                               sub_unit_name AS unit_name,
+                               sub_unit_symbol AS symbol,
+                               non_prefixed_sub_unit_name AS non_prefixed_name,
+                               non_prefixed_sub_unit_symbol AS non_prefixed_symbol,
+                               sub_unit_type AS unit_type,
+                               root_unit AS root_unit,
+                               conversion_factor,
+                               sub_unit_exponent AS exponent,
+                               prefix_exponent,
+                               prefix_symbol,
+                        FROM ordered
+                        """
+                    ).df()
 
-                        _harvestman.close()
-
-                    except:
-                        self.sub_units = pd.DataFrame(
-                            columns=[
-                                "order",
-                                "unit_name",
-                                "symbol",
-                                "root_unit",
-                                "conversion_factor",
-                                "exponent",
-                                "prefix_exponent",
-                            ]
-                        )
+                    _harvestman.close()
 
         if not self.sub_units.empty:
             self.name = "".join(
@@ -402,59 +435,109 @@ class Unit:
     def _outbound_edge_data(self):
         return {}
 
+    def __eq__(self, other):
+
+        if isinstance(other, Unit):
+
+            if self.sub_units.empty:
+                if other.sub_units.empty:
+                    return True
+                else:
+                    return False
+
+            elif other.sub_units.empty:
+                if self.sub_units.empty:
+                    return True
+                else:
+                    return False
+
+            else:
+                return self.sub_units.sort_values(
+                    ["exponent", "symbol"], ascending=False
+                ).equals(
+                    other.sub_units.sort_values(["exponent", "symbol"], ascending=False)
+                )
+        else:
+            return False
+
 
 def get_conversion_plan(source_unit, target_unit):
     if source_unit.sub_units.empty:
-        print("No sub_units found")
         return pd.DataFrame(
             columns=[
-                "symbol",
-                "root_unit",
+                "source_unit",
+                "target_unit",
+                "unit_type",
+                "direction",
                 "apply_prefix",
                 "apply_conversion",
-                "direction",
+                "apply_pre_shift",
+                "apply_post_shift",
             ]
         )
 
-    unit_from_sub_units = source_unit.sub_units
+    unit_from_sub_units = pd.DataFrame.copy(source_unit.sub_units, deep=True)
     unit_from_sub_units["direction"] = -1
 
-    unit_to_sub_units = target_unit.sub_units
+    unit_to_sub_units = pd.DataFrame.copy(target_unit.sub_units, deep=True)
     unit_to_sub_units["direction"] = 1
 
-    conversion_steps = pd.concat([unit_from_sub_units, unit_to_sub_units], axis=0)
+    _conversion_steps = pd.concat([unit_from_sub_units, unit_to_sub_units], axis=0)
 
     conversion_plan_query = rf"""
-        SELECT conversion_steps.symbol AS symbol,
-              conversion_steps.exponent AS exponent,
-              conversion_steps.root_unit AS root_unit,
-              conversion_steps.direction AS direction,
-              conversion_steps.prefix_exponent AS prefix_exponent,
-              si_prefixes.symbol AS prefix_symbol,
-              POWER(10, -conversion_steps.direction*conversion_steps.prefix_exponent) AS apply_prefix,
-              CASE 
-                WHEN (
-                _shift_factors.conversion_factor 
-                AND conversion_steps.direction=-1
-                ) 
-                THEN 
-                POWER(
-                _shift_factors.conversion_factor, -conversion_steps.direction
-                )
-                WHEN (
-                _shift_factors.conversion_factor 
-                AND conversion_steps.direction=1
-                ) 
-                THEN 
-                POWER(
-                _shift_factors.conversion_factor, -conversion_steps.direction
-                )  
-                ELSE POWER(conversion_steps.conversion_factor, -conversion_steps.direction)
-                END AS apply_conversion,
-        FROM conversion_steps
-        LEFT JOIN _shift_factors ON conversion_steps.symbol = _shift_factors.source_unit
-        LEFT JOIN _SI_prefixes AS si_prefixes ON CAST(conversion_steps.prefix_exponent AS FLOAT) = CAST(si_prefixes.exponent AS FLOAT)
-        WHERE conversion_steps.exponent!=0
+        WITH conversion_steps AS (
+            SELECT *, 
+                   CONCAT(
+                          _conversion_steps.non_prefixed_symbol,
+                          '^',
+                          CASE
+                            WHEN _conversion_steps.exponent=1
+                            THEN '1'
+                            ELSE CAST(_conversion_steps.exponent AS VARCHAR)
+                          END
+                   ) AS unit
+            FROM _conversion_steps
+            WHERE _conversion_steps.exponent!=0
+        ),
+        direction_applied AS (
+              SELECT
+                direction,
+                CASE
+                 WHEN direction=1
+                  THEN root_unit
+                  WHEN direction=-1
+                  THEN unit
+                  ELSE CAST(NULL AS VARCHAR)
+                END AS source_unit,
+                CASE
+                  WHEN direction=1
+                  THEN unit
+                  WHEN direction=-1
+                  THEN root_unit
+                  ELSE CAST(NULL AS VARCHAR)
+                END AS target_unit,
+                unit_type,
+                prefix_symbol,
+                prefix_exponent,
+                -- POWER(10, -conversion_steps.direction*conversion_steps.prefix_exponent) AS apply_prefix,
+                POWER(conversion_steps.conversion_factor, conversion_steps.direction) AS conversion_factor,
+              FROM conversion_steps
+        )
+        SELECT CASE WHEN direction = -1 THEN CONCAT(COALESCE(direction_applied.prefix_symbol, ''), direction_applied.source_unit)
+                    WHEN direction = 1 THEN direction_applied.source_unit END AS source_unit,
+               CASE WHEN direction = 1 THEN CONCAT(COALESCE(direction_applied.prefix_symbol, ''), direction_applied.target_unit)
+                    WHEN direction = -1 THEN direction_applied.target_unit END AS target_unit,
+               direction_applied.unit_type AS unit_type,
+              direction_applied.direction AS direction,
+              POWER(10, -direction_applied.direction*direction_applied.prefix_exponent) AS apply_prefix,
+              COALESCE(_shift_factors.conversion_factor, direction_applied.conversion_factor, 1) AS apply_conversion,
+              COALESCE(_shift_factors.pre_shift_factor, 0) AS apply_pre_shift,
+              COALESCE(_shift_factors.post_shift_factor, 0) AS apply_post_shift,
+        FROM direction_applied
+        LEFT JOIN _shift_factors ON direction_applied.source_unit = _shift_factors.source_unit
+                                            AND
+                                    direction_applied.target_unit = _shift_factors.target_unit
+        ORDER BY direction_applied.direction ASC
         """
 
     _harvestman = duckdb.connect(":memory:")
@@ -466,19 +549,86 @@ def get_conversion_plan(source_unit, target_unit):
     return conversion_plan
 
 
-def convert_unit_value(value, source_unit, target_unit):
+def round_to_n_sf(value, n: int):
+
+    return float("{:g}".format(float("{:.{p}g}".format(value, p=n))))
+
+
+def convert_unit_value(value, source_unit, target_unit, precision=None):
+
     conversion_plan = get_conversion_plan(source_unit, target_unit)
 
-    for index, row in conversion_plan.iterrows():
-        if row["direction"] == -1:
-            value = ((value * row["apply_prefix"]) * row["apply_conversion"]) ** row[
-                "exponent"
-            ]
+    if (
+        len(conversion_plan.unit_type.unique()) == 1
+        and conversion_plan.unit_type.unique()[0] == "temperature"
+    ):
 
-        else:
-            value = (
-                ((value + row["apply_pre_shift"]) * row["apply_prefix"])
-                * row["apply_conversion"]
-            ) ** row["exponent"]
+        for index, row in conversion_plan.iterrows():
+            value = (value * row["apply_prefix"] + row["apply_pre_shift"]) * row[
+                "apply_conversion"
+            ] + row["apply_post_shift"]
+
+        if precision:
+            if precision[-2:] == "dp":
+                value = round(value, int(precision[:-2]))
+            elif precision[-2:] == "sf":
+                value = round_to_n_sf(value, int(precision[:-2]))
+
+    else:
+
+        value = (
+            value
+            * conversion_plan["apply_prefix"].product()
+            * conversion_plan["apply_conversion"].product()
+        )
 
     return value
+
+
+def add_subtract(left, right):
+
+    if (left.sub_units.empty) and (right.sub_units.empty):
+        unit = Unit()
+    elif left.sub_units.empty:
+        raise AttributeError(
+            rf"Units are not the same: left: {left.name}, right: {right.name}"
+        )
+    elif right.sub_units.empty:
+        raise AttributeError(
+            rf"Units are not the same: left: {left.name}, right: {right.name}"
+        )
+    elif (
+        left.sub_units[["exponent", "symbol"]]
+        .sort_values(["exponent", "symbol"])
+        .equals(
+            right.sub_units[["exponent", "symbol"]].sort_values(["exponent", "symbol"])
+        )
+    ):
+        unit = left
+    else:
+        raise AttributeError(
+            rf"Units are not the same: left: {left.name}, right: {right.name}"
+        )
+
+    return unit
+
+
+def multiply(left, right):
+
+    return Unit(left.name + right.name)
+
+
+def divide(left, right):
+
+    return Unit(left.name + right.reciprocal().name)
+
+
+def exponent(unit, exponent):
+
+    new_unit_str = ""
+
+    for index, row in unit.sub_units.iterrows():
+
+        new_unit_str += row["symbol"] + "^" + str(row["exponent"] * exponent)
+
+    return Unit(new_unit_str)
