@@ -4,11 +4,8 @@ version = "0.0.1"
 authors = [
   { name="Miles Bartnik", email="miles.bartnik@gmail.com" },
 ]
-dependencies = [
-    "duckdb",
-    "pandas",
-]
-description = "A small example package"
+dependencies = []
+description = "Small, dependency-free unit parsing and conversion"
 readme = "README.md"
 requires-python = ">=3.8"
 classifiers = [
